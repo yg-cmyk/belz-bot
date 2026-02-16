@@ -4,7 +4,7 @@ const path = require('path');
 const os = require('os');
 const ffmpeg = require('fluent-ffmpeg');
 const sharp = require('sharp');
-const qrcode = require('qrcode-terminal');
+const qrcode = require('qrcode-terminal'); 
 const nodemailer = require('nodemailer');
 
 // ==========================================
@@ -39,7 +39,6 @@ const jidNormalizedUser = getBaileysFunction('jidNormalizedUser');
 // ==========================================
 // 📧 הגדרות אימייל
 // ==========================================
-// הערה: בשרת מומלץ להשתמש ב-process.env.EMAIL_USER וכו', אבל זה יעבוד גם כך
 const transporter = nodemailer.createTransport({
     service: 'gmail',
     auth: {
@@ -50,33 +49,32 @@ const transporter = nodemailer.createTransport({
 const NOTIFICATION_EMAIL = '8562139@gmail.com'; 
 
 // ==========================================
-// ⚙️ הגדרות נתיבים (מותאם לשרת)
+// ⚙️ הגדרות נתיבים
 // ==========================================
-
-// בשרת לינוקס (Railway) אין צורך להגדיר נתיב ידני ל-ffmpeg אם הוא מותקן ב-Docker
-// הקוד ישתמש בהתקנה הגלובלית של המערכת.
-
-// הגדרת נתיבי קבצי הוואטרמארק - הם חייבים להיות בתיקייה הראשית של הפרויקט!
 const IMAGE_WATERMARK_PATH = path.join(__dirname, 'STK-20250131-WA0011.webp');
 const VIDEO_WATERMARK_PATH = path.join(__dirname, 'logo.gif');
 
-// בדיקה שהקבצים קיימים כדי למנוע שגיאות
+// בדיקה שהקבצים קיימים
 if (!fs.existsSync(IMAGE_WATERMARK_PATH)) console.warn("⚠️ אזהרה: קובץ לוגו לתמונות חסר:", IMAGE_WATERMARK_PATH);
 if (!fs.existsSync(VIDEO_WATERMARK_PATH)) console.warn("⚠️ אזהרה: קובץ לוגו לוידאו חסר:", VIDEO_WATERMARK_PATH);
 
-const SOURCE_GROUP_ID = "120363406111481604@g.us"; 
+// ==========================================
+// 📝 הגדרות קבוצות (מעודכן)
+// ==========================================
+const SOURCE_GROUP_ID = "120363353776090072@g.us"; // במות ידיעון - ראשי
+
 const TARGET_GROUPS = [
-    "972523413357-1588261705@g.us", // קבוצה מספר 1
-    "14384061532-1594319979@g.us"  // קבוצה מספר 2
+    "120363366553488001@g.us", // דוח במות קו נמוך - משני 1
+    "120363349765004483@g.us"  // דוח במות קו גבוה - משני 2
 ];
 
 const GROUP_NAMES = {
-    "972523413357-1588261705@g.us": "פורום בעלזא פנימי 2",
-    "14384061532-1594319979@g.us": "פורום בעלזא פנימי 1"
+    "120363366553488001@g.us": "דוח במות קו נמוך - משני 1",
+    "120363349765004483@g.us": "דוח במות קו גבוה - משני 2"
 };
 
-const FOOTER_TEXT = "\n\n*מערכת פורום בעלזא פנימי*";
-const FILE_NAME_SUFFIX = " - מערכת פורום בעלזא פנימי";
+const FOOTER_TEXT = "\n\n*מערכת במות ידיעון*";
+const FILE_NAME_SUFFIX = " - מערכת במות ידיעון";
 
 const TEMP_DIR = os.tmpdir();
 const CACHE_DIR = path.join(__dirname, 'media_cache');
@@ -220,7 +218,7 @@ async function sendBufferedEmail() {
 
     try {
         await transporter.sendMail({
-            from: 'Forum Belz Bot',
+            from: 'Belz Bot',
             to: NOTIFICATION_EMAIL,
             subject: `דוח מחיקה: ${totalDeletedInTargets} פעולות`,
             html: htmlContent
@@ -359,25 +357,15 @@ function getMessageTime(msg) {
 // פונקציה לניהול חדר ההמתנה ומיון ההודעות
 function addToQueueSafe(msg, sock) {
     incomingBuffer.push(msg);
-    
-    // איפוס הטיימר בכל פעם שנכנסת הודעה חדשה (כדי לתפוס את כל האלבום)
     if (bufferTimer) clearTimeout(bufferTimer);
 
     bufferTimer = setTimeout(() => {
-        // 1. מיון חדר ההמתנה לפי הזמן
         incomingBuffer.sort((a, b) => getMessageTime(a) - getMessageTime(b));
-
         console.log(`📥 מעביר ${incomingBuffer.length} הודעות ממויינות לתור הביצוע...`);
-
-        // 2. העברה לתור הראשי
         incomingBuffer.forEach(m => messageQueue.push(m));
-        
-        // 3. ניקוי חדר ההמתנה
         incomingBuffer = [];
-        
-        // 4. התחלת ביצוע
         processQueue(sock);
-    }, 1000); // ממתין שנייה אחת כדי לוודא שכל התמונות הגיעו
+    }, 1000); 
 }
 
 // ==========================================
@@ -388,9 +376,9 @@ async function startBot() {
     
     const sock = makeWASocketFunc({
         auth: state,
-        printQRInTerminal: true, // בשרת נרצה לראות את ה-QR בלוגים
+        printQRInTerminal: false, // לא צריך QR, נשתמש בקוד
         logger: pino({ level: 'silent' }),
-        browser: ["Belz Forum Bot", "Linux", "1.0.0"],
+        browser: ["Ubuntu", "Chrome", "20.0.04"], // דפדפן תומך Pairing Code
         connectTimeoutMs: 60000,
         retryRequestDelayMs: 5000,
         markOnlineOnConnect: true, 
@@ -407,9 +395,28 @@ async function startBot() {
 
     if (store && store.bind) store.bind(sock.ev);
 
+    // ============================================================
+    // 🔗 לוגיקת קוד צימוד (Pairing Code)
+    // ============================================================
+    if (!sock.authState.creds.registered) {
+        // המספר שלך שהזנת
+        const phoneNumber = '972583642595'; 
+        
+        setTimeout(async () => {
+            try {
+                const code = await sock.requestPairingCode(phoneNumber);
+                console.log(`\n\n🟢 =================================================`);
+                console.log(`🟢 קוד החיבור שלך לוואטסאפ:  ${code?.match(/.{1,4}/g)?.join('-')}`);
+                console.log(`🟢 =================================================\n\n`);
+            } catch (err) {
+                console.error('❌ שגיאה בבקשת קוד צימוד:', err);
+            }
+        }, 4000); // מחכה 4 שניות שהחיבור יתייצב
+    }
+
     sock.ev.on('connection.update', (update) => {
-        const { connection, lastDisconnect, qr } = update;
-        if (qr) qrcode.generate(qr, { small: true });
+        const { connection, lastDisconnect } = update;
+        
         if (connection === 'close') {
             const error = lastDisconnect?.error;
             const statusCode = error?.output?.statusCode;
@@ -424,30 +431,21 @@ async function startBot() {
     sock.ev.on('creds.update', saveCreds);
 
     // ============================================================
-    // 👁️ מעקב צפיות - ערוץ 1
+    // 👁️ מעקב צפיות
     // ============================================================
     sock.ev.on('message-receipt.update', async (events) => {
         for (const event of events) {
             const isRead = event.type === 'read' || event.receipt?.type === 'read';
             if (isRead) {
-                const groupId = event.key.remoteJid;
-                let participant = event.key.participant || event.receipt?.userJid || event.participant;
-                processReadEvent(groupId, participant, event.key.id);
+                processReadEvent(event.key.remoteJid, event.key.participant || event.receipt?.userJid || event.participant, event.key.id);
             }
         }
     });
 
-    // ============================================================
-    // 👁️ מעקב צפיות - ערוץ 2 (סטטוס)
-    // ============================================================
     sock.ev.on('messages.update', async (updates) => {
         for (const { key, update } of updates) {
             if (update.status === 3 || update.status === 4 || update.status === 'READ') {
-                const groupId = key.remoteJid;
-                const participant = key.participant;
-                if (participant) {
-                     processReadEvent(groupId, participant, key.id);
-                }
+                processReadEvent(key.remoteJid, key.participant, key.id);
             }
         }
     });
@@ -553,7 +551,7 @@ async function startBot() {
                     continue;
                 }
 
-                // 3️⃣ הודעה חדשה - משתמשים בפונקציה הבטוחה
+                // 3️⃣ הודעה חדשה
                 if (!msg.message) continue;
                 if (remoteJid === SOURCE_GROUP_ID && !msg.key.fromMe) {
                     console.log(`⏳ הודעה נכנסה למיון: ${msg.key.id}`);
@@ -567,7 +565,7 @@ async function startBot() {
 }
 
 // ==========================================
-// ⚙️ עיבוד תור הודעות (עם סימון חכם: ✅, ❌, 1️⃣, 2️⃣)
+// ⚙️ עיבוד תור הודעות
 // ==========================================
 async function processQueue(sock) {
     if (isProcessingQueue) return;
@@ -579,18 +577,9 @@ async function processQueue(sock) {
         const msg = messageQueue.shift();
         const msgId = msg.key.id;
         
-        // --- שלב 1: סימון התחלתי - שעון חול ⌛ ---
         try {
-            await sock.sendMessage(SOURCE_GROUP_ID, { 
-                react: {
-                    text: '⌛',
-                    key: msg.key
-                }
-            });
-        } catch (e) {
-            console.error('⚠️ לא הצלחתי לשלוח ריאקשן ⌛:', e.message);
-        }
-        // -----------------------------------------------------------
+            await sock.sendMessage(SOURCE_GROUP_ID, { react: { text: '⌛', key: msg.key } });
+        } catch (e) {}
 
         try {
             if (revokedMessagesSet.has(msgId)) {
@@ -642,8 +631,6 @@ async function processQueue(sock) {
                     msgType = 'image';
                     const meta = await sharp(buffer).metadata();
                     const watermarkWidth = Math.floor(meta.width * 0.145); 
-                    
-                    // שימוש בנתיב היחסי המוגדר למעלה
                     const watermark = await sharp(IMAGE_WATERMARK_PATH).resize({ width: watermarkWidth }).toBuffer();
                     const processedBuffer = await sharp(buffer).composite([{ input: watermark, gravity: 'southwest' }]).toBuffer();
                     contentToSend = { image: processedBuffer, caption: finalCaption };
@@ -670,11 +657,8 @@ async function processQueue(sock) {
                     const base = path.basename(fileName, ext);
                     contentToSend = { document: buffer, mimetype: doc.mimetype, fileName: `${base}${FILE_NAME_SUFFIX}${ext}`, caption: finalCaption };
                 }
-            } else {
-                console.log(`⚠️ סוג הודעה לא נתמך (${msgId}). מדלג.`);
-            }
+            } 
 
-            // מערך לשמירת אינדקסים של קבוצות שנכשלו
             const failedIndices = [];
 
             if (contentToSend) {
@@ -682,7 +666,6 @@ async function processQueue(sock) {
 
                 for (let i = 0; i < TARGET_GROUPS.length; i++) {
                     const target = TARGET_GROUPS[i];
-                    const groupName = GROUP_NAMES[target] || target;
                     try {
                         let finalContent = { ...contentToSend };
                         
@@ -701,62 +684,35 @@ async function processQueue(sock) {
                         }
 
                         const sentMsg = await sock.sendMessage(target, finalContent);
-                        
-                        if (sentMsg) {
-                            currentMsgMap[target] = sentMsg.key.id;
-                            console.log(`   ✅ נשלח בהצלחה ל: ${groupName}`);
-                        } else {
-                            // אם לא נזרקה שגיאה אבל גם לא הוחזר אובייקט (נדיר)
-                            failedIndices.push(i);
-                        }
+                        if (sentMsg) currentMsgMap[target] = sentMsg.key.id;
+                        else failedIndices.push(i);
                         
                         if (msgType === 'video') await sleep(3000);
                         else await sleep(800);
 
                     } catch (sendError) {
-                        console.error(`   ❌ נכשל בשליחה ל: ${groupName}`, sendError.message);
-                        failedIndices.push(i); // שומרים את אינדקס הקבוצה שנכשלה
+                        console.error(`   ❌ נכשל בשליחה ל: ${target}`, sendError.message);
+                        failedIndices.push(i);
                     }
                 }
                 
                 if (Object.keys(currentMsgMap).length > 0) {
                     messageMap.set(msgId, { targets: currentMsgMap, type: currentMsgType });
                     saveMessageMap();
-                    console.log(`🗺️ הודעה מופתה: ${msgId} -> ${currentMsgType}`);
                     cleanMessageMap();
                 }
             } else {
-                // אם לא היה תוכן לשליחה (למשל סוג לא נתמך), נחשב ככישלון מלא
                 failedIndices.push(0, 1);
             }
 
-            // --- שלב 2: קביעת האייקון הסופי ---
-            let finalIcon = '✅'; // ברירת מחדל: הצלחה
-
-            // אם מספר הכישלונות שווה למספר הקבוצות -> כישלון מוחלט
-            if (failedIndices.length === TARGET_GROUPS.length) {
-                finalIcon = '❌'; 
-            } 
+            let finalIcon = '✅'; 
+            if (failedIndices.length === TARGET_GROUPS.length) finalIcon = '❌'; 
             else if (failedIndices.length > 0) {
-                // אם היו כישלונות חלקיים
-                if (failedIndices.includes(0)) {
-                    finalIcon = '1️⃣'; // נכשל בקבוצה הראשונה
-                } else if (failedIndices.includes(1)) {
-                    finalIcon = '2️⃣'; // נכשל בקבוצה השנייה
-                }
+                if (failedIndices.includes(0)) finalIcon = '1️⃣';
+                else if (failedIndices.includes(1)) finalIcon = '2️⃣';
             }
 
-            try {
-                await sock.sendMessage(SOURCE_GROUP_ID, { 
-                    react: {
-                        text: finalIcon, 
-                        key: msg.key 
-                    }
-                });
-            } catch (e) {
-                console.error('⚠️ שגיאה בעדכון ריאקשן סופי:', e.message);
-            }
-            // ---------------------------------------------------
+            try { await sock.sendMessage(SOURCE_GROUP_ID, { react: { text: finalIcon, key: msg.key } }); } catch (e) {}
 
             if (tempPath && fs.existsSync(tempPath)) fs.unlinkSync(tempPath);
             if (finalPath && fs.existsSync(finalPath)) fs.unlinkSync(finalPath);
@@ -764,11 +720,7 @@ async function processQueue(sock) {
 
         } catch (e) {
             console.error('❌ שגיאה בעיבוד הודעה:', e.message);
-            try { 
-                await sock.sendMessage(SOURCE_GROUP_ID, { 
-                    react: { text: '❌', key: msg.key }
-                });
-            } catch(err){}
+            try { await sock.sendMessage(SOURCE_GROUP_ID, { react: { text: '❌', key: msg.key } }); } catch(err){}
         }
         await sleep(1000);
     }
